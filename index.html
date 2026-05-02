@@ -1,0 +1,821 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Chord Key Finder</title>
+    <style>
+        *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+
+        html { height: 100%; }
+
+        body {
+            font-family: 'Segoe UI', system-ui, -apple-system, sans-serif;
+            background: #080812;
+            color: #e2e8f0;
+            min-height: 100%;
+            display: flex;
+            flex-direction: column;
+        }
+
+        /* ══════════════════════════════════════════
+           ABOVE THE FOLD — fills the viewport
+        ══════════════════════════════════════════ */
+
+        .above-fold {
+            min-height: 100dvh;
+            display: flex;
+            flex-direction: column;
+            border-bottom: 1px solid rgba(255,255,255,0.05);
+        }
+
+        /* Header */
+        header {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            padding: 0.9rem 1.1rem 0.75rem;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .site-title {
+            font-size: 1.05rem;
+            font-weight: 800;
+            background: linear-gradient(135deg, #c084fc, #7c3aed);
+            -webkit-background-clip: text;
+            -webkit-text-fill-color: transparent;
+            background-clip: text;
+            letter-spacing: -0.02em;
+        }
+
+        /* Input */
+        .input-section {
+            flex-shrink: 0;
+            padding: 0.75rem 1.1rem 0;
+        }
+
+        .chord-text-input {
+            width: 100%;
+            padding: 0.8rem 1rem;
+            border-radius: 14px;
+            border: 1.5px solid rgba(124,58,237,0.3);
+            background: rgba(255,255,255,0.04);
+            color: #e2e8f0;
+            font-size: 1rem;
+            font-family: inherit;
+            outline: none;
+            transition: border-color 0.15s, box-shadow 0.15s;
+        }
+
+        .chord-text-input::placeholder { color: #252540; }
+
+        .chord-text-input:focus {
+            border-color: rgba(124,58,237,0.7);
+            box-shadow: 0 0 0 3px rgba(124,58,237,0.14);
+        }
+
+        .chord-text-input.has-error {
+            border-color: rgba(239,68,68,0.5);
+            box-shadow: 0 0 0 3px rgba(239,68,68,0.1);
+        }
+
+        .parse-hint {
+            font-size: 0.7rem;
+            color: #334155;
+            margin-top: 0.35rem;
+            padding-left: 0.2rem;
+            min-height: 1rem;
+        }
+
+        .parse-hint .invalid { color: #f87171; }
+
+        /* Selected row */
+        .selected-row {
+            flex-shrink: 0;
+            display: flex;
+            align-items: center;
+            gap: 0.5rem;
+            padding: 0.55rem 1.1rem;
+            min-height: 3rem;
+            border-bottom: 1px solid rgba(255,255,255,0.04);
+        }
+
+        .pills {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.35rem;
+            flex: 1;
+            align-items: center;
+        }
+
+        .pill {
+            display: flex;
+            align-items: center;
+            gap: 0.3rem;
+            padding: 0.25rem 0.6rem;
+            border-radius: 20px;
+            background: rgba(124,58,237,0.22);
+            border: 1px solid rgba(124,58,237,0.4);
+            color: #c4b5fd;
+            font-size: 0.8rem;
+            font-weight: 600;
+            cursor: pointer;
+            transition: background 0.12s;
+            user-select: none;
+        }
+
+        .pill:hover { background: rgba(124,58,237,0.4); }
+        .pill .x { font-size: 0.58rem; opacity: 0.5; }
+
+        .empty-msg { color: #1e293b; font-style: italic; font-size: 0.82rem; }
+
+        .btn-clear {
+            flex-shrink: 0;
+            padding: 0.25rem 0.6rem;
+            border-radius: 8px;
+            border: 1px solid rgba(239,68,68,0.3);
+            background: transparent;
+            color: #f87171;
+            cursor: pointer;
+            font-size: 0.7rem;
+            font-family: inherit;
+            transition: all 0.15s;
+            visibility: hidden;
+        }
+
+        .btn-clear.visible { visibility: visible; }
+        .btn-clear:hover { background: rgba(239,68,68,0.12); }
+
+        /* Top match */
+        .top-match-section {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            padding: 0.85rem 1.1rem 1.1rem;
+            min-height: 0; /* allow flex child to shrink */
+        }
+
+        .top-match-empty {
+            flex: 1;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #1e293b;
+            text-align: center;
+            gap: 0.6rem;
+        }
+
+        .top-match-empty .icon { font-size: 2.5rem; opacity: 0.35; }
+        .top-match-empty p { font-size: 0.85rem; font-style: italic; }
+
+        .top-key-card {
+            flex: 1;
+            background: #0d0d1f;
+            border: 1.5px solid rgba(74,222,128,0.28);
+            border-radius: 20px;
+            padding: 1.4rem 1.5rem;
+            display: flex;
+            flex-direction: column;
+            justify-content: center;
+            gap: 1.1rem;
+            position: relative;
+            overflow: hidden;
+        }
+
+        .top-key-card::before {
+            content: '';
+            position: absolute;
+            inset: 0;
+            background: radial-gradient(ellipse at 30% 0%, rgba(124,58,237,0.07) 0%, transparent 65%);
+            pointer-events: none;
+        }
+
+        .top-key-card.partial { border-color: rgba(251,191,36,0.28); }
+
+        .top-key-badge {
+            display: inline-flex;
+            align-items: center;
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 0.28rem 0.65rem;
+            border-radius: 6px;
+            align-self: flex-start;
+        }
+
+        .top-key-badge.perfect { color: #4ade80; background: rgba(74,222,128,0.1); }
+        .top-key-badge.partial { color: #fbbf24; background: rgba(251,191,36,0.1); }
+
+        .top-key-name {
+            font-size: clamp(2.2rem, 10vw, 3.8rem);
+            font-weight: 800;
+            color: #f8fafc;
+            letter-spacing: -0.03em;
+            line-height: 1;
+        }
+
+        .top-key-chords {
+            display: flex;
+            flex-wrap: wrap;
+            gap: 0.45rem;
+        }
+
+        .top-chord-tag {
+            display: flex;
+            align-items: baseline;
+            gap: 0.3rem;
+            padding: 0.38rem 0.7rem;
+            border-radius: 10px;
+            font-size: 0.85rem;
+            font-weight: 600;
+        }
+
+        .top-chord-tag.hit {
+            background: rgba(124,58,237,0.28);
+            border: 1px solid rgba(124,58,237,0.45);
+            color: #c4b5fd;
+        }
+
+        .top-chord-tag.hit .num {
+            font-size: 0.65rem;
+            color: #7c3aed;
+            font-weight: 700;
+        }
+
+        .top-chord-tag.miss {
+            background: rgba(255,255,255,0.025);
+            border: 1px solid rgba(255,255,255,0.05);
+            color: #1e293b;
+            text-decoration: line-through;
+        }
+
+        .top-key-meta {
+            font-size: 0.72rem;
+            color: #334155;
+        }
+
+        /* ══════════════════════════════════════════
+           BELOW THE FOLD — scrolls naturally
+        ══════════════════════════════════════════ */
+
+        .below-fold {
+            display: flex;
+            flex-direction: column;
+            gap: 1.25rem;
+            padding: 1.25rem 1.1rem 3rem;
+        }
+
+        /* Other matches */
+        .section-label {
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.12em;
+            color: #1e293b;
+            margin-bottom: 0.65rem;
+        }
+
+        .group-label {
+            display: inline-flex;
+            align-items: center;
+            font-size: 0.68rem;
+            font-weight: 700;
+            text-transform: uppercase;
+            letter-spacing: 0.1em;
+            padding: 0.25rem 0.6rem;
+            border-radius: 5px;
+            margin-bottom: 0.65rem;
+        }
+
+        .group-label.perfect { color: #4ade80; background: rgba(74,222,128,0.08); }
+        .group-label.partial { color: #fbbf24; background: rgba(251,191,36,0.08); }
+
+        .keys-grid {
+            display: grid;
+            grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+            gap: 0.55rem;
+            margin-bottom: 1.25rem;
+        }
+
+        .key-card {
+            background: rgba(255,255,255,0.022);
+            border: 1px solid rgba(255,255,255,0.055);
+            border-radius: 12px;
+            padding: 0.85rem;
+            transition: border-color 0.15s;
+        }
+
+        .key-card:hover { border-color: rgba(124,58,237,0.3); }
+        .key-card.perfect { border-color: rgba(74,222,128,0.22); }
+
+        .key-name {
+            font-weight: 700;
+            font-size: 0.9rem;
+            margin-bottom: 0.45rem;
+            color: #e2e8f0;
+        }
+
+        .key-meta {
+            font-size: 0.67rem;
+            color: #334155;
+            margin-bottom: 0.45rem;
+        }
+
+        .chord-tags { display: flex; flex-wrap: wrap; gap: 0.28rem; }
+
+        .ctag {
+            font-size: 0.68rem;
+            padding: 0.18rem 0.42rem;
+            border-radius: 5px;
+            background: rgba(255,255,255,0.04);
+            color: #334155;
+        }
+
+        .ctag.hit {
+            background: rgba(124,58,237,0.22);
+            color: #c4b5fd;
+            font-weight: 600;
+        }
+
+        .ctag.hit b { font-size: 0.6rem; opacity: 0.65; margin-left: 0.1rem; }
+        .ctag.miss { text-decoration: line-through; opacity: 0.18; }
+
+        /* Chord picker */
+        .picker-toggle {
+            width: 100%;
+            display: flex;
+            align-items: center;
+            justify-content: space-between;
+            padding: 0.75rem 1rem;
+            border-radius: 12px;
+            border: 1px solid rgba(124,58,237,0.2);
+            background: rgba(124,58,237,0.05);
+            color: #6d28d9;
+            cursor: pointer;
+            font-size: 0.82rem;
+            font-weight: 600;
+            font-family: inherit;
+            transition: background 0.15s;
+        }
+
+        .picker-toggle:hover { background: rgba(124,58,237,0.1); }
+        .picker-toggle .arrow { transition: transform 0.2s; display: inline-block; }
+        .picker-toggle.open .arrow { transform: rotate(180deg); }
+
+        .picker-content { display: none; margin-top: 0.85rem; }
+        .picker-content.open { display: block; }
+
+        .type-tabs {
+            display: flex;
+            gap: 0.35rem;
+            margin-bottom: 0.85rem;
+            flex-wrap: wrap;
+        }
+
+        .type-tab {
+            padding: 0.32rem 0.8rem;
+            border-radius: 20px;
+            border: 1px solid rgba(124,58,237,0.22);
+            background: transparent;
+            color: #475569;
+            cursor: pointer;
+            font-size: 0.78rem;
+            font-weight: 500;
+            font-family: inherit;
+            transition: all 0.15s;
+        }
+
+        .type-tab:hover { color: #a78bfa; border-color: #7c3aed; }
+        .type-tab.active { background: #7c3aed; border-color: #7c3aed; color: #fff; }
+
+        .grid-scroll { overflow-x: auto; -webkit-overflow-scrolling: touch; }
+
+        .chord-row {
+            display: grid;
+            grid-template-columns: 5rem repeat(12, minmax(2.9rem, 1fr));
+            gap: 0.35rem;
+            min-width: 530px;
+            margin-bottom: 0.35rem;
+        }
+
+        .chord-single-row {
+            display: grid;
+            grid-template-columns: repeat(12, minmax(2.9rem, 1fr));
+            gap: 0.35rem;
+            min-width: 440px;
+        }
+
+        .row-label {
+            font-size: 0.65rem;
+            font-weight: 600;
+            color: #334155;
+            text-transform: uppercase;
+            letter-spacing: 0.05em;
+            text-align: right;
+            padding-right: 0.4rem;
+            display: flex;
+            align-items: center;
+            justify-content: flex-end;
+        }
+
+        .chord-btn {
+            padding: 0.48rem 0.1rem;
+            border-radius: 8px;
+            border: 1px solid rgba(255,255,255,0.07);
+            background: rgba(255,255,255,0.03);
+            color: #cbd5e1;
+            cursor: pointer;
+            font-size: 0.73rem;
+            font-weight: 500;
+            text-align: center;
+            transition: background 0.1s, border-color 0.1s, box-shadow 0.1s;
+            font-family: inherit;
+            white-space: nowrap;
+        }
+
+        .chord-btn:hover {
+            background: rgba(124,58,237,0.16);
+            border-color: rgba(124,58,237,0.45);
+        }
+
+        .chord-btn.selected {
+            background: #7c3aed;
+            border-color: #a78bfa;
+            color: #fff;
+            box-shadow: 0 0 10px rgba(124,58,237,0.4);
+        }
+
+        .chord-btn.type-m  { color: #93c5fd; }
+        .chord-btn.type-dim { color: #f9a8d4; }
+        .chord-btn.selected.type-m,
+        .chord-btn.selected.type-dim { color: #fff; }
+
+        /* ══════════════════════════════════════════
+           DESKTOP overrides — ≥ 768px
+        ══════════════════════════════════════════ */
+        @media (min-width: 768px) {
+            .above-fold { min-height: auto; }
+
+            header { padding: 1.4rem 2rem 1rem; }
+            .site-title { font-size: 1.5rem; }
+
+            .input-section { padding: 1rem 2rem 0; max-width: 1100px; width: 100%; margin: 0 auto; align-self: stretch; }
+
+            .selected-row { padding: 0.75rem 2rem; max-width: 1100px; width: 100%; margin: 0 auto; align-self: stretch; }
+
+            .top-match-section {
+                padding: 1rem 2rem 1.5rem;
+                max-width: 1100px;
+                width: 100%;
+                margin: 0 auto;
+                align-self: stretch;
+                min-height: 260px;
+            }
+
+            .below-fold {
+                max-width: 1100px;
+                width: 100%;
+                margin: 0 auto;
+                padding: 1.5rem 2rem 3rem;
+            }
+
+            /* Always show picker on desktop */
+            .picker-toggle { display: none; }
+            .picker-content { display: block !important; margin-top: 0; }
+
+            .keys-grid { grid-template-columns: repeat(auto-fill, minmax(210px, 1fr)); }
+        }
+    </style>
+</head>
+<body>
+
+<div class="above-fold">
+    <header>
+        <span class="site-title">Chord Key Finder</span>
+    </header>
+
+    <div class="input-section">
+        <input
+            class="chord-text-input"
+            id="chordTextInput"
+            type="text"
+            placeholder="Type chords: C, Am, F, G"
+            autocomplete="off"
+            spellcheck="false"
+        />
+        <div class="parse-hint" id="parseHint"></div>
+    </div>
+
+    <div class="selected-row">
+        <div class="pills" id="pillsContainer">
+            <span class="empty-msg">No chords selected</span>
+        </div>
+        <button class="btn-clear" id="clearBtn">Clear</button>
+    </div>
+
+    <div class="top-match-section" id="topMatchSection">
+        <div class="top-match-empty">
+            <div class="icon">♩</div>
+            <p>Type chords above or use the chord picker below</p>
+        </div>
+    </div>
+</div>
+
+<div class="below-fold">
+    <!-- Other matching keys -->
+    <div id="otherMatchesContainer"></div>
+
+    <!-- Chord picker -->
+    <div class="picker-section">
+        <button class="picker-toggle" id="pickerToggle">
+            <span>Chord Picker</span>
+            <span class="arrow">▾</span>
+        </button>
+        <div class="picker-content" id="pickerContent">
+            <div class="type-tabs" id="typeTabs">
+                <button class="type-tab active" data-type="all">All Types</button>
+                <button class="type-tab" data-type="M">Major</button>
+                <button class="type-tab" data-type="m">Minor</button>
+                <button class="type-tab" data-type="dim">Diminished</button>
+            </div>
+            <div class="grid-scroll">
+                <div id="chordGrid"></div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<script>
+// ── Music theory ────────────────────────────────────────────────────────────
+
+const NOTES   = ['C','C#','D','D#','E','F','F#','G','G#','A','A#','B'];
+const DISPLAY = ['C','C♯','D','D♯','E','F','F♯','G','G♯','A','A♯','B'];
+
+const TYPES = [
+    { id: 'M',   label: 'Major',      suffix: '',  css: 'type-M'   },
+    { id: 'm',   label: 'Minor',      suffix: 'm', css: 'type-m'   },
+    { id: 'dim', label: 'Diminished', suffix: '°', css: 'type-dim' },
+];
+
+const MAJ_IV = [0,2,4,5,7,9,11];
+const MIN_IV = [0,2,3,5,7,8,10];
+const MAJ_D  = [{q:'M',n:'I'},{q:'m',n:'ii'},{q:'m',n:'iii'},{q:'M',n:'IV'},{q:'M',n:'V'},{q:'m',n:'vi'},{q:'dim',n:'vii°'}];
+const MIN_D  = [{q:'m',n:'i'},{q:'dim',n:'ii°'},{q:'M',n:'III'},{q:'m',n:'iv'},{q:'m',n:'v'},{q:'M',n:'VI'},{q:'M',n:'VII'}];
+
+function buildKeys() {
+    const keys = [];
+    for (let i = 0; i < 12; i++) {
+        keys.push({ name: DISPLAY[i]+' Major', chords: MAJ_IV.map((iv,d) => ({ id: NOTES[(i+iv)%12]+MAJ_D[d].q, numeral: MAJ_D[d].n })) });
+    }
+    for (let i = 0; i < 12; i++) {
+        keys.push({ name: DISPLAY[i]+' Minor', chords: MIN_IV.map((iv,d) => ({ id: NOTES[(i+iv)%12]+MIN_D[d].q, numeral: MIN_D[d].n })) });
+    }
+    return keys;
+}
+
+const ALL_KEYS = buildKeys();
+
+function chordName(id) {
+    for (let i = 0; i < NOTES.length; i++)
+        for (const t of TYPES)
+            if (NOTES[i]+t.id === id) return DISPLAY[i]+t.suffix;
+    return id;
+}
+
+// ── Parser ──────────────────────────────────────────────────────────────────
+
+const FLAT_MAP = { Db:'C#', Eb:'D#', Fb:'E', Gb:'F#', Ab:'G#', Bb:'A#', Cb:'B' };
+
+function parseChordId(raw) {
+    let s = raw.trim().replace(/♯/g,'#').replace(/♭/g,'b');
+    if (!s) return null;
+    const m = s.match(/^([A-Ga-g][#b]?)/);
+    if (!m) return null;
+    let root = m[1][0].toUpperCase() + m[1].slice(1);
+    if (FLAT_MAP[root]) root = FLAT_MAP[root];
+    if (!NOTES.includes(root)) return null;
+    const qual = s.slice(m[0].length).trim().toLowerCase().replace(/[^a-z0-9°]/g,'');
+    let typeId;
+    if (!qual || qual === 'maj' || qual === 'major')       typeId = 'M';
+    else if (qual === 'm' || qual === 'min' || qual === 'minor') typeId = 'm';
+    else if (qual.startsWith('dim') || qual === '°' || qual === 'o') typeId = 'dim';
+    else if (qual.startsWith('maj'))  typeId = 'M';
+    else if (qual.startsWith('m'))    typeId = 'm';
+    else return null;
+    return root + typeId;
+}
+
+function parseText(text) {
+    const valid = [], invalid = [];
+    for (const part of text.split(',')) {
+        const t = part.trim();
+        if (!t) continue;
+        const id = parseChordId(t);
+        id ? valid.push(id) : invalid.push(t);
+    }
+    return { valid, invalid };
+}
+
+// ── State ───────────────────────────────────────────────────────────────────
+
+let selected   = new Set();
+let filterType = 'all';
+
+// ── Scoring ─────────────────────────────────────────────────────────────────
+
+function scoreKeys() {
+    const sel = [...selected];
+    return ALL_KEYS.map(key => {
+        const map  = new Map(key.chords.map(c => [c.id, c.numeral]));
+        const score = sel.filter(id => map.has(id)).length;
+        return { key, map, score };
+    }).filter(x => x.score > 0).sort((a,b) => b.score - a.score);
+}
+
+// ── Render ───────────────────────────────────────────────────────────────────
+
+function renderGrid() {
+    const grid  = document.getElementById('chordGrid');
+    const types = filterType === 'all' ? TYPES : TYPES.filter(t => t.id === filterType);
+
+    if (filterType === 'all') {
+        grid.innerHTML = types.map(type => {
+            const btns = NOTES.map((note,i) => {
+                const id  = note+type.id;
+                return `<button class="chord-btn ${type.css}${selected.has(id)?' selected':''}" data-id="${id}">${DISPLAY[i]}${type.suffix}</button>`;
+            }).join('');
+            return `<div class="chord-row"><span class="row-label">${type.label}</span>${btns}</div>`;
+        }).join('');
+    } else {
+        const type = types[0];
+        const btns = NOTES.map((note,i) => {
+            const id = note+type.id;
+            return `<button class="chord-btn ${type.css}${selected.has(id)?' selected':''}" data-id="${id}">${DISPLAY[i]}${type.suffix}</button>`;
+        }).join('');
+        grid.innerHTML = `<div class="chord-single-row">${btns}</div>`;
+    }
+}
+
+function renderPills() {
+    const c    = document.getElementById('pillsContainer');
+    const btn  = document.getElementById('clearBtn');
+    btn.classList.toggle('visible', selected.size > 0);
+    if (!selected.size) {
+        c.innerHTML = '<span class="empty-msg">No chords selected</span>';
+        return;
+    }
+    c.innerHTML = [...selected].map(id =>
+        `<div class="pill" data-id="${id}">${chordName(id)}<span class="x"> ✕</span></div>`
+    ).join('');
+}
+
+function renderTopMatch(scored) {
+    const sec = document.getElementById('topMatchSection');
+    if (!selected.size || !scored.length) {
+        sec.innerHTML = `<div class="top-match-empty">
+            <div class="icon">♩</div>
+            <p>${selected.size ? 'No matching keys found' : 'Type chords above or use the chord picker below'}</p>
+        </div>`;
+        return;
+    }
+
+    const { key, map, score } = scored[0];
+    const sel      = [...selected];
+    const isPerfect = score === sel.length;
+
+    const tags = sel.map(id => {
+        const num = map.get(id);
+        const name = chordName(id);
+        if (num) return `<span class="top-chord-tag hit">${name}<span class="num">${num}</span></span>`;
+        return `<span class="top-chord-tag miss">${name}</span>`;
+    }).join('');
+
+    const meta = isPerfect ? '' : `<div class="top-key-meta">${score} of ${sel.length} chords diatonic</div>`;
+
+    sec.innerHTML = `<div class="top-key-card${isPerfect?'':' partial'}">
+        <div class="top-key-badge ${isPerfect?'perfect':'partial'}">${isPerfect?'✓ Perfect Match':'◐ Best Match'}</div>
+        <div class="top-key-name">${key.name}</div>
+        ${meta}
+        <div class="top-key-chords">${tags}</div>
+    </div>`;
+}
+
+function renderOtherMatches(scored) {
+    const c = document.getElementById('otherMatchesContainer');
+    if (scored.length <= 1) { c.innerHTML = ''; return; }
+
+    const rest    = scored.slice(1);
+    const perfect = rest.filter(x => x.score === [...selected].length);
+    const partial = rest.filter(x => x.score <  [...selected].length);
+    const sel     = [...selected];
+
+    function cardHTML({ key, map, score }) {
+        const isPerfect = score === sel.length;
+        const tags = sel.map(id => {
+            const num  = map.get(id);
+            const name = chordName(id);
+            if (num) return `<span class="ctag hit">${name}<b>${num}</b></span>`;
+            return `<span class="ctag miss">${name}</span>`;
+        }).join('');
+        const meta = isPerfect ? '' : `<div class="key-meta">${score} of ${sel.length} match</div>`;
+        return `<div class="key-card${isPerfect?' perfect':''}">
+            <div class="key-name">${key.name}</div>${meta}
+            <div class="chord-tags">${tags}</div>
+        </div>`;
+    }
+
+    let html = '';
+    if (perfect.length) {
+        html += `<div class="group-label perfect">✓ Also perfect</div>
+            <div class="keys-grid">${perfect.map(cardHTML).join('')}</div>`;
+    }
+    if (partial.length) {
+        html += `<div class="group-label partial">◐ Partial matches</div>
+            <div class="keys-grid">${partial.map(cardHTML).join('')}</div>`;
+    }
+    c.innerHTML = html;
+}
+
+function update() {
+    const scored = scoreKeys();
+    renderGrid();
+    renderPills();
+    renderTopMatch(scored);
+    renderOtherMatches(scored);
+}
+
+// ── Events ──────────────────────────────────────────────────────────────────
+
+document.getElementById('chordTextInput').addEventListener('input', e => {
+    const text  = e.target.value;
+    const hint  = document.getElementById('parseHint');
+    const input = e.target;
+
+    if (!text.trim()) {
+        selected.clear();
+        input.classList.remove('has-error');
+        hint.innerHTML = '';
+        update();
+        return;
+    }
+
+    const { valid, invalid } = parseText(text);
+    selected = new Set(valid);
+
+    if (invalid.length) {
+        input.classList.add('has-error');
+        hint.innerHTML = `Unrecognised: <span class="invalid">${invalid.map(s=>`"${s}"`).join(', ')}</span>`;
+    } else {
+        input.classList.remove('has-error');
+        hint.innerHTML = valid.length ? `${valid.length} chord${valid.length>1?'s':''} recognised` : '';
+    }
+
+    update();
+});
+
+document.getElementById('chordGrid').addEventListener('click', e => {
+    const btn = e.target.closest('.chord-btn');
+    if (!btn) return;
+    const id = btn.dataset.id;
+    selected.has(id) ? selected.delete(id) : selected.add(id);
+    update();
+});
+
+document.getElementById('pillsContainer').addEventListener('click', e => {
+    const pill = e.target.closest('.pill');
+    if (!pill) return;
+    selected.delete(pill.dataset.id);
+    update();
+});
+
+document.getElementById('clearBtn').addEventListener('click', () => {
+    selected.clear();
+    const input = document.getElementById('chordTextInput');
+    input.value = '';
+    input.classList.remove('has-error');
+    document.getElementById('parseHint').innerHTML = '';
+    update();
+});
+
+document.getElementById('typeTabs').addEventListener('click', e => {
+    const tab = e.target.closest('.type-tab');
+    if (!tab) return;
+    filterType = tab.dataset.type;
+    document.querySelectorAll('.type-tab').forEach(t => t.classList.toggle('active', t === tab));
+    renderGrid();
+});
+
+document.getElementById('pickerToggle').addEventListener('click', () => {
+    const btn     = document.getElementById('pickerToggle');
+    const content = document.getElementById('pickerContent');
+    btn.classList.toggle('open');
+    content.classList.toggle('open');
+});
+
+// ── Init ─────────────────────────────────────────────────────────────────────
+update();
+</script>
+</body>
+</html>
